@@ -19,29 +19,23 @@ class TestSortObjects(unittest.TestCase):
 
 
 class TestFindNewObjects(unittest.TestCase):
-    def test_detects_new_objects_and_updates_hashes(self) -> None:
+    def test_detects_new_objects_without_mutating_hashes(self) -> None:
         objects = [
             make_object("a", "2024-01-01T00:00:00.000Z", "hash-a"),
             make_object("b", "2024-01-02T00:00:00.000Z", "hash-b"),
         ]
         hashes: dict[str, None] = {"hash-a": None}
 
-        new_objects, updated_hashes = find_new_objects(objects, hashes)
+        new_objects = find_new_objects(objects, hashes)
 
         self.assertEqual([obj["name"] for obj in new_objects], ["b"])
-        self.assertEqual(
-            updated_hashes,
-            {
-                "hash-a": None,
-                "hash-b": "2024-01-02T00:00:00.000Z",
-            },
-        )
+        self.assertEqual(hashes, {"hash-a": None})
 
     def test_no_new_objects(self) -> None:
         objects = [make_object("a", "2024-01-01T00:00:00.000Z", "hash-a")]
         hashes: dict[str, None] = {"hash-a": None}
 
-        new_objects, _ = find_new_objects(objects, hashes)
+        new_objects = find_new_objects(objects, hashes)
 
         self.assertEqual(new_objects, [])
 

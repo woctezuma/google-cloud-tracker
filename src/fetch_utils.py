@@ -1,26 +1,26 @@
-import requests
-
-from src.constants import TIMEOUT_IN_SECONDS
 from src.env_utils import GOOGLE_BUCKET_NAME
+from src.http_utils import request_with_retries
 from src.object_utils import sort_objects
 
 MAX_NUM_RESULTS_PER_PAGE: int = 5000
-BASE_URL: str = f"https://www.googleapis.com/storage/v1/b/{GOOGLE_BUCKET_NAME}/o?maxResults={MAX_NUM_RESULTS_PER_PAGE}"
 
 
 def get_url(token: str | None = None) -> str:
+    base_url = (
+        f"https://www.googleapis.com/storage/v1/b/{GOOGLE_BUCKET_NAME}"
+        f"/o?maxResults={MAX_NUM_RESULTS_PER_PAGE}"
+    )
     if token:
-        return f"{BASE_URL}&pageToken={token}"
-    return BASE_URL
+        return f"{base_url}&pageToken={token}"
+    return base_url
 
 
 def fetch_page(token: str | None = None) -> tuple[list, str | None]:
-    response = requests.get(url=get_url(token), timeout=TIMEOUT_IN_SECONDS)
-    response.raise_for_status()
+    response = request_with_retries("GET", url=get_url(token))
     data = response.json()
     page_objects = data.get("items", [])
-    token = data.get("nextPageToken")
-    return page_objects, token
+    next_token = data.get("nextPageToken")
+    return page_objects, next_token
 
 
 def fetch_all_pages(*, sort_by_date: bool = True) -> list:

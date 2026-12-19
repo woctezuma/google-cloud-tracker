@@ -2,13 +2,12 @@ import time
 
 import requests
 
-from src.batch_utils import chunks
-from src.constants import TIMEOUT_IN_SECONDS
 from src.env_utils import DISCORD_WEBHOOK
-from src.message_utils import object_batch_to_message
+from src.http_utils import request_with_retries
+from src.message_utils import object_batch_to_message, split_objects_by_message_length
 
 DISCORD_API_URL: str = "https://discord.com/api/webhooks/"
-BATCH_SIZE: int = 5
+DISCORD_MESSAGE_MAX_LENGTH: int = 2000
 SLEEP_DURATION_IN_SECONDS: int = 1
 
 
@@ -21,29 +20,41 @@ def post_message_to_discord(
     webhook_id: str | None,
 ) -> requests.Response | None:
     if webhook_id is None or not message:
-        response = None
-    else:
-        json_data = {"content": message}
-        response = requests.post(
-            url=get_webhook_url(webhook_id),
-            json=json_data,
-            timeout=TIMEOUT_IN_SECONDS,
-        )
-        response.raise_for_status()
-
-    return response
+        return None
+    return request_with_retries(
+        "POST",
+        url=get_webhook_url(webhook_id),
+        json={"content": message},
+    )
 
 
-def notify_discord_for_a_single_batch(objs: list) -> None:
+def notify_discord_for_a_single_batch(objs: list) -> bool:
     message = object_batch_to_message(objs)
-    post_message_to_discord(message, webhook_id=DISCORD_WEBHOOK)
+    if len(message) > DISCORD_MESSAGE_MAX_LENGTH:
+        print(f"Warning: truncating message of {len(message)} characters.")
+        message = message[:DISCORD_MESSAGE_MAX_LENGTH]
+    response = post_message_to_discord(message, webhook_id=DISCORD_WEBHOOK)
+    return response is not None
 
 
-def notify_discord(new_objects: list) -> None:
-    num_objects = len(new_objects)
-    num_batches = int(num_objects % BATCH_SIZE > 0) + num_objects // BATCH_SIZE
+def notify_discord(new_objects: list) -> list:
+    failed_objects = []
+    batches = split_objects_by_message_length(
+        new_objects,
+        DISCORD_MESSAGE_MAX_LENGTH,
+    )
+    num_batches = len(batches)
 
-    for counter, objs in enumerate(chunks(new_objects, BATCH_SIZE), start=1):
-        notify_discord_for_a_single_batch(objs)
-        print(f"Posted batch {counter}/{num_batches} with {len(objs)} objects.")
+    for counter, objs in enumerate(batches, start=1):
+        try:
+            posted = notify_discord_for_a_single_batch(objs)
+        except requests.RequestException as error:
+            print(f"Failed to post batch {counter}/{num_batches}: {error}")
+            posted = False
+        if posted:
+            print(f"Posted batch {counter}/{num_batches} with {len(objs)} objects.")
+        else:
+            failed_objects.extend(objs)
         time.sleep(SLEEP_DURATION_IN_SECONDS)
+
+    return failed_objects
