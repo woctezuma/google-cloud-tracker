@@ -1,7 +1,13 @@
+from __future__ import annotations
+
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from src.constants import DATA_FOLDER, HASH_FIELD, TIME_FIELD
+
+if TYPE_CHECKING:
+    from collections.abc import Container
 
 DATA_FNAME: str = f"{DATA_FOLDER}bucket_data.json"
 INDENT_LENGTH: int = 2
@@ -25,14 +31,5 @@ def load_objects(*, sort_by_date: bool = True) -> list:
     return objects
 
 
-def find_new_objects(
-    objects: list,
-    hashes: dict[str, None],
-) -> tuple[list, dict[str, None]]:
-    new_objects = []
-    for obj in objects:
-        if obj[HASH_FIELD] not in hashes:
-            new_objects.append(obj)
-            hashes[obj[HASH_FIELD]] = obj[TIME_FIELD]
-
-    return new_objects, hashes
+def find_new_objects(objects: list, hashes: Container[str]) -> list:
+    return [obj for obj in objects if obj[HASH_FIELD] not in hashes]
